@@ -1,0 +1,14 @@
+.git
+.env
+venv
+__pycache__
+*.pyc
+uploads/*
+vectorstore/*
+sessions_db.json
+.vscode
+.ipynb_checkpoints
+*.md
+LICENSE
+.gitignore
+.dockerignore

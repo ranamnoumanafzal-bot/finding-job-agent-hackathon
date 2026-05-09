@@ -9,7 +9,14 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
+from enum import Enum
+
+class WorkMode(str, Enum):
+    remote = "remote"
+    on_site = "on-site"
+    hybrid = "hybrid"
+
 
 from services.model_registry import model_registry
 
@@ -41,9 +48,24 @@ from services.session_service import session_service
 from services.rag_service import rag_service
 from nodes.extract_profile import extract_profile_node
 
+from services.llm_service import llm_service
+
 # Pydantic models
 class AnalyzeRequest(BaseModel):
     session_id: str
+
+class FavoriteRequest(BaseModel):
+    session_id: str
+    job: Dict[str, Any]
+
+class ChatJobRequest(BaseModel):
+    session_id: str
+    job_id: str
+    message: str
+
+class ChatGlobalRequest(BaseModel):
+    session_id: str
+    message: str
 
 # Directories
 UPLOAD_DIR = "uploads"
@@ -120,15 +142,11 @@ async def analyze_cv(request: AnalyzeRequest):
             content={"error": "Invalid session or missing CV data. Please re-upload your CV."}
         )
     
-    if not session_data.get("vectorstore_path"):
-        # We can continue but log it
-        print(f"⚠️ Warning: Session {session_id} is missing vectorstore_path")
-    
     try:
         # Initial state for LangGraph
         initial_state = {
             "session_id": session_id,
-            "cv_path": session_data["cv_path"],
+            "cv_path": session_data.get("cv_path"),
             "cv_text": session_data["cv_text"],
             "profile": session_data["profile"],
             "queries": [],
@@ -147,9 +165,13 @@ async def analyze_cv(request: AnalyzeRequest):
                 content={"error": final_state["error"]}
             )
             
+        # Update session with recent jobs for context
+        ranked_jobs = final_state.get("ranked_jobs", [])
+        session_service.update_session(session_id, {"recent_jobs": ranked_jobs})
+            
         return {
             "profile": final_state["profile"],
-            "jobs": final_state["ranked_jobs"]
+            "jobs": ranked_jobs
         }
         
     except Exception as e:
@@ -158,6 +180,103 @@ async def analyze_cv(request: AnalyzeRequest):
             content={"error": str(e)}
         )
 
+# --- Jobs Endpoints ---
+
+@app.get("/jobs")
+async def get_jobs(
+    session_id: str,
+    country: Optional[str] = None,
+    role: Optional[str] = None,
+    work_mode: Optional[WorkMode] = None
+):
+    session = session_service.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    jobs = session.get("recent_jobs", [])
+    
+    # Filter logic
+    filtered_jobs = jobs
+    
+    if country:
+        filtered_jobs = [j for j in filtered_jobs if country.lower() in j.get("location", "").lower()]
+    
+    if role:
+        filtered_jobs = [j for j in filtered_jobs if role.lower() in j.get("title", "").lower()]
+        
+    if work_mode:
+        wm_val = work_mode.value.lower()
+        filtered_jobs = [j for j in filtered_jobs if wm_val in j.get("location", "").lower() or wm_val in j.get("description", "").lower()]
+        
+    return {"jobs": filtered_jobs}
+
+# --- Favorites Endpoints ---
+
+@app.post("/favorite-job")
+async def add_favorite(request: FavoriteRequest):
+    session_id = request.session_id
+    job = request.job
+    
+    try:
+        session_service.add_favorite(session_id, job)
+        return {"message": "Job added to favorites"}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/favorites")
+async def get_favorites(session_id: str):
+    session = session_service.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"favorites": session.get("favorites", [])}
+
+@app.delete("/favorite-job")
+async def remove_favorite(session_id: str, job_id: str):
+    try:
+        session_service.remove_favorite(session_id, job_id)
+        return {"message": "Job removed from favorites"}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+# --- Chat Endpoints ---
+
+@app.post("/chat/job")
+async def chat_job(request: ChatJobRequest):
+    session = session_service.get_session(request.session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+        
+    # Find job in recent_jobs or favorites
+    all_jobs = session.get("recent_jobs", []) + session.get("favorites", [])
+    job = next((j for j in all_jobs if str(j.get("id")) == str(request.job_id) or j.get("link") == request.job_id), None)
+    
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found in current session context")
+        
+    try:
+        response = await llm_service.chat_job(session.get("profile", {}), job, request.message)
+        return {"response": response}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/chat/global")
+async def chat_global(request: ChatGlobalRequest):
+    session = session_service.get_session(request.session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+        
+    try:
+        response = await llm_service.chat_global(
+            session.get("profile", {}), 
+            session.get("recent_jobs", []), 
+            session.get("favorites", []), 
+            request.message
+        )
+        return {"response": response}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=7860)
+

@@ -1,6 +1,15 @@
+---
+title: JobScout AI Backend
+emoji: 🤖
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+---
+
 # JobScout AI - Backend
 
-JobScout AI is an autonomous job-hunting assistant that leverages LangGraph, RAG (Retrieval-Augmented Generation), and LLMs to help candidates find the best-matching job opportunities. This repository contains the backend API built with FastAPI.
+JobScout AI is an autonomous job-hunting assistant that leverages LangGraph, RAG (Retrieval-Augmented Generation), and LLMs to help candidates find the best-matching job opportunities. This backend is fully deployable on Hugging Face Spaces using Docker.
 
 ## 🚀 Features
 
@@ -19,20 +28,20 @@ JobScout AI is an autonomous job-hunting assistant that leverages LangGraph, RAG
 - **Search**: Tavily Search API
 - **Embeddings**: HuggingFace (`sentence-transformers/all-MiniLM-L6-v2`)
 - **Vector Store**: FAISS
-- **Database**: In-memory Session Management
+- **Deployment**: Docker / Hugging Face Spaces
 
-## 📦 Installation
+## 📦 Local Setup
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/your-username/jobscout-ai-backend.git
-   cd jobscout-ai-backend
+   git clone <your-repo-url>
+   cd backend
    ```
 
 2. **Create a virtual environment**:
    ```bash
    python -m venv venv
-   source venv/bin/scripts/activate  # On Windows: venv\Scripts\activate
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
    ```
 
 3. **Install dependencies**:
@@ -41,45 +50,66 @@ JobScout AI is an autonomous job-hunting assistant that leverages LangGraph, RAG
    ```
 
 4. **Set up environment variables**:
-   Create a `.env` file in the root directory (use `.env.example` as a template):
-   ```bash
-   cp .env.example .env
+   Create a `.env` file:
+   ```env
+   GOOGLE_API_KEY=your_key
+   TAVILY_API_KEY=your_key
+   HF_TOKEN=your_key
    ```
-   Add your API keys for Google Gemini, Tavily, and HuggingFace.
 
-## 🚦 Running the App
+5. **Run the app**:
+   ```bash
+   uvicorn main:app --host 0.0.0.0 --port 8000
+   ```
 
-Start the development server:
-```bash
-python main.py
-```
-The API will be available at `http://localhost:8000`.
+## 🐳 Docker Run
+
+1. **Build the image**:
+   ```bash
+   docker build -t jobscout-backend .
+   ```
+
+2. **Run the container**:
+   ```bash
+   docker run -p 7860:7860 --env-file .env jobscout-backend
+   ```
+
+## 🤗 Hugging Face Spaces Deployment
+
+1. **Create a new Docker Space** on Hugging Face.
+2. **Push your code** to the Space repository:
+   ```bash
+   git remote add hf https://huggingface.co/spaces/YOUR_USERNAME/YOUR_SPACE_NAME
+   git push hf main
+   ```
+3. **Configure Secrets** in the Space settings:
+   - `GOOGLE_API_KEY`
+   - `TAVILY_API_KEY`
+   - `HF_TOKEN`
 
 ## 🛣️ API Endpoints
 
 - **`GET /`**: Health check.
 - **`POST /upload-cv`**: Upload a PDF resume and initialize a session.
-- **`POST /analyze-cv`**: Run the autonomous job search and matching workflow for a given `session_id`.
+- **`POST /analyze-cv`**: Run the autonomous job search and matching workflow.
+- **`GET /jobs`**: Get filtered jobs for a session.
+- **`POST /favorite-job`**: Add job to favorites.
+- **`GET /favorites`**: List favorite jobs.
+- **`POST /chat/global`**: Chat with the assistant about job search.
+- **`POST /chat/job`**: Chat with the assistant about a specific job.
 
 ## 🏗️ Project Structure
 
 ```text
 ├── main.py              # FastAPI entry point
-├── graph.py             # LangGraph workflow definition
-├── state.py             # Shared state schema
-├── services/            # Core business logic
-│   ├── llm_service.py   # LLM initialization & fallback
-│   ├── rag_service.py   # PDF processing & vector store
-│   ├── model_registry.py# Singleton registry for models
-│   └── session_service.py# Session management
-├── nodes/               # LangGraph worker nodes
-│   ├── extract_profile.py
-│   ├── generate_queries.py
-│   └── ...
-├── uploads/             # Temporary PDF storage (ignored)
-└── vectorstore/         # FAISS index storage (ignored)
+├── Dockerfile           # Deployment configuration
+├── requirements.txt     # Python dependencies
+├── services/            # Business logic (LLM, RAG, Sessions)
+├── nodes/               # LangGraph workflow nodes
+├── state.py             # LangGraph state definition
+└── graph.py             # LangGraph orchestration
 ```
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License.

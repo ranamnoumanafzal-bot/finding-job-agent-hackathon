@@ -50,7 +50,7 @@ async def generate_reasoning_node(state: AgentState):
     Example: {{"Software Engineer": "Strong match due to React/Node skills...", "Data Analyst": "Partial match but lacks SQL..."}}
     """)
     
-    jobs_summary = [{"title": j.get("title"), "snippet": j.get("snippet"), "score": j.get("score")} for j in top_jobs]
+    jobs_summary = [{"title": j.get("title"), "description": j.get("description"), "score": j.get("score")} for j in top_jobs]
     
     try:
         response = await llm_service.run_chain(

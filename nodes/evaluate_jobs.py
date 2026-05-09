@@ -14,24 +14,19 @@ async def evaluate_jobs_node(state: AgentState):
     profile = state.get("profile", {})
     jobs = state.get("jobs", [])
     session_id = state.get("session_id")
-    cv_text = state.get("cv_text", "")
     
     if not jobs:
         print("⚠️ No jobs to evaluate.")
         return {"evaluated_jobs": []}
         
-    # 3. Fix RAG Retriever Usage
-    retriever = None
-    if session_id:
-        retriever = rag_service.get_retriever(session_id)
-    
     evaluated_jobs = []
     
     print(f"🧐 Evaluating {len(jobs)} jobs using logic-driven core...")
     
     for job in jobs:
         # 1. Logic-based Skill & Role Matching
-        overlap = matching_service.get_skill_overlap(profile.get("skills", []), f"{job.get('title', '')} {job.get('snippet', '')}")
+        job_content = f"{job.get('title', '')} {job.get('description', '')}"
+        overlap = matching_service.get_skill_overlap(profile.get("skills", []), job_content)
         
         # 2. Deterministic Scoring
         score = scoring_service.calculate_score(profile, job)
@@ -46,3 +41,4 @@ async def evaluate_jobs_node(state: AgentState):
         
     print(f"✅ Logic-based evaluation complete for {len(evaluated_jobs)} jobs")
     return {"evaluated_jobs": evaluated_jobs}
+

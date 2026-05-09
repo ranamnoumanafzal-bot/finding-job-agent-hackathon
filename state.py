@@ -4,7 +4,7 @@ class Job(TypedDict):
     title: str
     company: str
     link: str
-    snippet: str
+    description: str
     source: str
     score: Optional[float] = 0.0
     matched_skills: Optional[List[str]] = []
