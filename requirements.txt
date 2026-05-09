@@ -1,0 +1,17 @@
+fastapi
+uvicorn
+python-multipart
+langchain
+langgraph
+langchain-google-genai
+google-generativeai
+langchain-huggingface
+langchain-community
+sentence-transformers
+tavily-python
+python-dotenv
+faiss-cpu
+pypdf
+pydantic
+python-magic; platform_system != "Windows"
+python-magic-bin; platform_system == "Windows"
